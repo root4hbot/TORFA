@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>عائلة العم أبو عبدالله طرفة</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #0b224f;
+      user-select: none;
+      touch-action: none;
+      font-family: 'Tajawal', 'Amiri', system-ui, sans-serif;
+    }
+
+    #webgl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+    }
+
+    #webgl-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* نص المعايدة فقط - يظهر بتلاشي ناعم بدون أي لوحة تحكم أو خلفية صندوقية */
+    .greeting-overlay {
+      position: fixed;
+      left: 50%;
+      bottom: clamp(18px, 4.2vh, 42px);
+      transform: translateX(-50%) translateY(18px);
+      z-index: 10;
+      width: min(94vw, 860px);
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 2.6s cubic-bezier(0.22, 1, 0.36, 1), transform 2.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .greeting-overlay.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .greeting-title {
+      font-family: 'Amiri', 'Tajawal', Georgia, serif;
+      font-size: clamp(1.85rem, 4.8vw, 3.4rem);
+      font-weight: 700;
+      line-height: 1.28;
+      letter-spacing: 0.01em;
+      background: linear-gradient(115deg, #fff4cc 0%, #f7d06b 24%, #ffffff 50%, #f2be52 74%, #ffe9a8 100%);
+      background-size: 230% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 4px 18px rgba(255, 210, 105, 0.52)) drop-shadow(0 2px 8px rgba(10, 18, 46, 0.9));
+      animation: goldShimmer 5.8s linear infinite;
+    }
+
+    .greeting-subtitle {
+      font-family: 'Tajawal', 'Amiri', system-ui, sans-serif;
+      font-size: clamp(1.05rem, 2.3vw, 1.48rem);
+      font-weight: 500;
+      color: #fff9ee;
+      margin-top: 4px;
+      text-shadow: 0 2px 14px rgba(9, 16, 42, 0.95), 0 0 24px rgba(255, 198, 120, 0.45), 0 0 36px rgba(90, 210, 255, 0.28);
+    }
+
+    @keyframes goldShimmer {
+      0% { background-position: 0% center; }
+      100% { background-position: 230% center; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="webgl-canvas"></canvas>
+
+  <div id="greeting" class="greeting-overlay" aria-live="polite">
+    <div class="greeting-title">عائلة العم أبو عبدالله طرفة</div>
+    <div class="greeting-subtitle">كل عام وأنتم بألف خير وصحة وسعادة</div>
+  </div>
+
+  <script>
+    window.addEventListener('load', () => {
+      try {
+        if (typeof THREE === 'undefined') return;
+
+        // ============================================================
+        // 1. دوال مساعدة ومولد أرقام عشوائية حتمية لضمان تناسق الشجرة
+        // ============================================================
+        function mulberry32(seed) {
+          let a = seed;
+          return function () {
+            a |= 0;
+            a = (a + 0x6D2B79F5) | 0;
+            let t = Math.imul(a ^ (a >>> 15), 1 | a);
+            t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+          };
+        }
+
+        const rand = mulberry32(20261224);
+        const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+        const smooth = (a, b, v) => {
+          const t = clamp01((v - a) / (b - a));
+          return t * t * (3 - 2 * t);
+        };
+        const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+        const easeOutElasticSoft = (t) => {
+          const x = clamp01(t);
+          if (x === 0 || x === 1) return x;
+          const c4 = (2 * Math.PI) / 3.2;
+          return Math.pow(2, -9 * x) * Math.sin((x * 10 - 0.75) * c4) + 1;
+        };
+        const easeOutBack = (t) => {
+          const x = clamp01(t);
+          const c1 = 1.70158;
+          const c3 = c1 + 1;
+          return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+        };
+
+        // ============================================================
+        // 2. إعداد العارض (HiDPI/Retina) والمشهد والكاميرا
+        // ============================================================
+        const canvas = document.getElementById('webgl-canvas');
+        const renderer = new THREE.WebGLRenderer({
+          canvas,
+          antialias: true,
+          powerPreference: 'high-performance',
+          alpha: false
+        });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.25;
+
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x132b59, 0.022);
+
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
+
+        // ============================================================
+        // 3. بيئة انعكاس ملونة ومضيئة عبر PMREMGenerator (بدون إضافات)
+        // ============================================================
+        function createVibrantEnvMap() {
+          const envCanvas = document.createElement('canvas');
+          envCanvas.width = 512;
+          envCanvas.height = 256;
+          const ctx = envCanvas.getContext('2d');
+
+          const bg = ctx.createLinearGradient(0, 0, 0, 256);
+          bg.addColorStop(0.0, '#0f2d68');
+          bg.addColorStop(0.38, '#1a4985');
+          bg.addColorStop(0.54, '#3e2363');
+          bg.addColorStop(0.75, '#251a48');
+          bg.addColorStop(1.0, '#0b1938');
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, 512, 256);
+
+          const spots = [
+            { x: 95, y: 62, r: 62, c: 'rgba(255, 224, 130, 0.95)' },
+            { x: 256, y: 34, r: 80, c: 'rgba(255, 245, 210, 0.9)' },
+            { x: 405, y: 68, r: 60, c: 'rgba(100, 232, 255, 0.85)' },
+            { x: 165, y: 120, r: 52, c: 'rgba(255, 110, 190, 0.72)' },
+            { x: 350, y: 126, r: 54, c: 'rgba(255, 165, 95, 0.78)' },
+            { x: 42, y: 138, r: 44, c: 'rgba(140, 255, 200, 0.65)' },
+            { x: 472, y: 132, r: 44, c: 'rgba(195, 140, 255, 0.72)' }
+          ];
+          for (const s of spots) {
+            const g = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r);
+            g.addColorStop(0, s.c);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
+          }
+
+          const tex = new THREE.CanvasTexture(envCanvas);
+          tex.mapping = THREE.EquirectangularReflectionMapping;
+          tex.encoding = THREE.sRGBEncoding;
+
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          pmrem.compileEquirectangularShader();
+          const envRT = pmrem.fromEquirectangular(tex);
+          tex.dispose();
+          pmrem.dispose();
+          return envRT.texture;
+        }
+        scene.environment = createVibrantEnvMap();
+
+        // ============================================================
+        // 4. خامات إجرائية عالية الدقة (لحاء، كرات مزخرفة، هدايا، توهج)
+        // ============================================================
+        function createBarkTextures() {
+          const w = 256, h = 512;
+          const colCanvas = document.createElement('canvas');
+          colCanvas.width = w; colCanvas.height = h;
+          const cCtx = colCanvas.getContext('2d');
+
+          const bumpCanvas = document.createElement('canvas');
+          bumpCanvas.width = w; bumpCanvas.height = h;
+          const bCtx = bumpCanvas.getContext('2d');
+
+          cCtx.fillStyle = '#3a2214';
+          cCtx.fillRect(0, 0, w, h);
+          bCtx.fillStyle = '#686868';
+          bCtx.fillRect(0, 0, w, h);
+
+          for (let i = 0; i < 460; i++) {
+            const x = rand() * w;
+            const y = rand() * h;
+            const rw = 2 + rand() * 8;
+            const rh = 18 + rand() * 68;
+            const bright = rand();
+            cCtx.fillStyle = bright > 0.58 ? '#5d3822' : bright > 0.28 ? '#3d2517' : '#24140c';
+            cCtx.fillRect(x, y, rw, rh);
+            const bv = Math.floor(38 + bright * 190);
+            bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+            bCtx.fillRect(x, y, rw, rh);
+          }
+
+          const map = new THREE.CanvasTexture(colCanvas);
+          map.wrapS = map.wrapT = THREE.RepeatWrapping;
+          map.repeat.set(2, 4);
+          map.encoding = THREE.sRGBEncoding;
+
+          const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+          bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+          bumpMap.repeat.set(2, 4);
+          return { map, bumpMap };
+        }
+
+        function createBokehTexture() {
+          const s = 128;
+          const c = document.createElement('canvas');
+          c.width = s; c.height = s;
+          const ctx = c.getContext('2d');
+          const g = ctx.createRadialGradient(s / 2, s / 2, 1, s / 2, s / 2, s / 2);
+          g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+          g.addColorStop(0.24, 'rgba(255,250,235,0.88)');
+          g.addColorStop(0.54, 'rgba(255,215,150,0.34)');
+          g.addColorStop(1.0, 'rgba(0,0,0,0.0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, s, s);
+          return new THREE.CanvasTexture(c);
+        }
+
+        function createOrnamentPatternTexture(baseHex, accentHex, style) {
+          const s = 256;
+          const c = document.createElement('canvas');
+          c.width = s; c.height = s;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = baseHex;
+          ctx.fillRect(0, 0, s, s);
+
+          ctx.fillStyle = accentHex;
+          ctx.strokeStyle = accentHex;
+          ctx.globalAlpha = 0.86;
+
+          if (style === 0) {
+            // شرائط ذهبية موجية احتفالية
+            ctx.lineWidth = 6;
+            for (let y = 32; y < s; y += 64) {
+              ctx.beginPath();
+              for (let x = 0; x <= s; x += 8) {
+                const wy = y + Math.sin((x / s) * Math.PI * 4) * 14;
+                if (x === 0) ctx.moveTo(x, wy);
+                else ctx.lineTo(x, wy);
+              }
+              ctx.stroke();
+            }
+          } else if (style === 1) {
+            // نقاط نجوم لامعة
+            for (let y = 24; y < s; y += 44) {
+              for (let x = 20; x < s; x += 42) {
+                ctx.beginPath();
+                ctx.arc(x + ((y % 88 === 0) ? 16 : 0), y, 6, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          } else {
+            // خط استوائي أنيق مع ألماسات
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(0, s * 0.5);
+            ctx.lineTo(s, s * 0.5);
+            ctx.stroke();
+            for (let x = 16; x < s; x += 32) {
+              ctx.beginPath();
+              ctx.moveTo(x, s * 0.36);
+              ctx.lineTo(x + 12, s * 0.5);
+              ctx.lineTo(x, s * 0.64);
+              ctx.lineTo(x - 12, s * 0.5);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+          const tex = new THREE.CanvasTexture(c);
+          tex.encoding = THREE.sRGBEncoding;
+          return tex;
+        }
+
+        function createGiftWrapTexture(baseHex, patternHex, type) {
+          const s = 256;
+          const c = document.createElement('canvas');
+          c.width = s; c.height = s;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = baseHex;
+          ctx.fillRect(0, 0, s, s);
+          ctx.fillStyle = patternHex;
+          ctx.strokeStyle = patternHex;
+          ctx.globalAlpha = 0.28;
+
+          if (type === 0) {
+            // خطوط مائلة
+            ctx.lineWidth = 14;
+            for (let i = -s; i < s * 2; i += 44) {
+              ctx.beginPath();
+              ctx.moveTo(i, 0);
+              ctx.lineTo(i + s, s);
+              ctx.stroke();
+            }
+          } else {
+            // دوائر مبهجة
+            for (let y = 24; y < s; y += 48) {
+              for (let x = 24; x < s; x += 48) {
+                ctx.beginPath();
+                ctx.arc(x + ((y / 48) % 2 === 0 ? 0 : 20), y, 9, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+          const tex = new THREE.CanvasTexture(c);
+          tex.encoding = THREE.sRGBEncoding;
+          return tex;
+        }
+
+        function createFloorTexture() {
+          const s = 512;
+          const c = document.createElement('canvas');
+          c.width = s; c.height = s;
+          const ctx = c.getContext('2d');
+          const g = ctx.createRadialGradient(s / 2, s / 2, 12, s / 2, s / 2, s / 2);
+          g.addColorStop(0.0, '#213f7a');
+          g.addColorStop(0.38, '#162f63');
+          g.addColorStop(0.72, '#0e2048');
+          g.addColorStop(1.0, '#0a1838');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, s, s);
+
+          // حلقات ثلجية وزخرفية ناعمة
+          ctx.strokeStyle = 'rgba(180, 235, 255, 0.14)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(s / 2, s / 2, 102, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 215, 130, 0.12)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(s / 2, s / 2, 146, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 140, 210, 0.08)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(s / 2, s / 2, 194, 0, Math.PI * 2);
+          ctx.stroke();
+
+          const tex = new THREE.CanvasTexture(c);
+          tex.encoding = THREE.sRGBEncoding;
+          return tex;
+        }
+
+        const bokehTex = createBokehTexture();
+
+        // ============================================================
+        // 5. قبة السماء الملكية المبهجة (ShaderMaterial)
+        // ============================================================
+        const skyGeo = new THREE.SphereGeometry(78, 36, 26);
+        const skyMat = new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          depthWrite: false,
+          uniforms: {
+            uTopColor: { value: new THREE.Color(0x0b224f) },
+            uMidColor: { value: new THREE.Color(0x133a6b) },
+            uPurpleColor: { value: new THREE.Color(0x2e1a4a) },
+            uWarmGlow: { value: new THREE.Color(0x3b1e54) },
+            uFade: { value: 0.25 }
+          },
+          vertexShader: `
+            varying vec3 vWorldPos;
+            void main() {
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vWorldPos = wp.xyz;
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 uTopColor;
+            uniform vec3 uMidColor;
+            uniform vec3 uPurpleColor;
+            uniform vec3 uWarmGlow;
+            uniform float uFade;
+            varying vec3 vWorldPos;
+            void main() {
+              vec3 dir = normalize(vWorldPos);
+              float h = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+              vec3 col = mix(uPurpleColor, uMidColor, smoothstep(0.42, 0.66, h));
+              col = mix(col, uTopColor, smoothstep(0.64, 0.98, h));
+              float band = exp(-abs(dir.y - 0.05) * 4.4);
+              float wave = 0.5 + 0.5 * sin(dir.x * 3.5 + dir.z * 2.5);
+              col += mix(uWarmGlow, vec3(0.24, 0.45, 0.68), wave) * band * 0.48;
+              gl_FragColor = vec4(col * uFade, 1.0);
+            }
+          `
+        });
+        scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+        // دوائر bokeh مضيئة ملونة بعيدة لإحساس احتفالي عائلي
+        const bgBokehCount = 58;
+        const bgBokehPos = new Float32Array(bgBokehCount * 3);
+        const bgBokehCol = new Float32Array(bgBokehCount * 3);
+        const bgBokehPalette = [
+          new THREE.Color(0xffd275),
+          new THREE.Color(0x45e3ff),
+          new THREE.Color(0xff66b8),
+          new THREE.Color(0xb280ff),
+          new THREE.Color(0xff9b66),
+          new THREE.Color(0x52ffa8)
+        ];
+        for (let i = 0; i < bgBokehCount; i++) {
+          const a = rand() * Math.PI * 2;
+          const r = 24 + rand() * 24;
+          bgBokehPos[i * 3] = Math.cos(a) * r;
+          bgBokehPos[i * 3 + 1] = 2 + rand() * 24;
+          bgBokehPos[i * 3 + 2] = Math.sin(a) * r;
+          const c = bgBokehPalette[i % bgBokehPalette.length];
+          bgBokehCol[i * 3] = c.r;
+          bgBokehCol[i * 3 + 1] = c.g;
+          bgBokehCol[i * 3 + 2] = c.b;
+        }
+        const bgBokehGeo = new THREE.BufferGeometry();
+        bgBokehGeo.setAttribute('position', new THREE.BufferAttribute(bgBokehPos, 3));
+        bgBokehGeo.setAttribute('color', new THREE.BufferAttribute(bgBokehCol, 3));
+        const bgBokehMat = new THREE.PointsMaterial({
+          map: bokehTex,
+          size: 3.8,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        scene.add(new THREE.Points(bgBokehGeo, bgBokehMat));
+
+        // ============================================================
+        // 6. نظام الإضاءة الغني والحيوي
+        // ============================================================
+        const hemiLight = new THREE.HemisphereLight(0xaed4ff, 0x3a2450, 0.72);
+        scene.add(hemiLight);
+
+        const keyLight = new THREE.DirectionalLight(0xfff0cc, 1.25);
+        keyLight.position.set(7, 13, 9);
+        scene.add(keyLight);
+
+        const rimLight = new THREE.DirectionalLight(0x55d5ff, 0.85);
+        rimLight.position.set(-8, 10, -8);
+        scene.add(rimLight);
+
+        const magentaFill = new THREE.DirectionalLight(0xff77c8, 0.45);
+        magentaFill.position.set(8, 5, -9);
+        scene.add(magentaFill);
+
+        // أضواء نقطية ملونة دافئة متوزعة داخل الشجرة
+        const treePointLights = [];
+        const ptSpecs = [
+          { y: 1.5, c: 0xffc85c, base: 1.7 },
+          { y: 2.9, c: 0x3ae0ff, base: 1.45 },
+          { y: 4.3, c: 0xff62b0, base: 1.45 },
+          { y: 5.7, c: 0xffcf6a, base: 1.35 },
+          { y: 7.1, c: 0xa67dff, base: 1.25 },
+          { y: 8.3, c: 0x52ffbe, base: 1.1 }
+        ];
+        for (let i = 0; i < ptSpecs.length; i++) {
+          const sp = ptSpecs[i];
+          const a = i * 1.95;
+          const rad = 0.85 + (1 - sp.y / 9.2) * 1.35;
+          const pl = new THREE.PointLight(sp.c, 0, 12.5, 1.5);
+          pl.position.set(Math.cos(a) * rad, sp.y, Math.sin(a) * rad);
+          scene.add(pl);
+          treePointLights.push({ light: pl, hNorm: sp.y / 9.0, baseIntensity: sp.base });
+        }
+
+        const starLight = new THREE.PointLight(0xffe58c, 0, 16, 1.3);
+        starLight.position.set(0, 9.3, 0);
+        scene.add(starLight);
+
+        // ============================================================
+        // 7. الأرضية العاكسة + الهالة الذهبية الدائرية المتموجة + الثلج
+        // ============================================================
+        const floorMat = new THREE.MeshStandardMaterial({
+          map: createFloorTexture(),
+          roughness: 0.22,
+          metalness: 0.45,
+          envMapIntensity: 1.05
+        });
+        const floor = new THREE.Mesh(new THREE.CircleGeometry(22, 72), floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        scene.add(floor);
+
+        // حلقة ثلج ناعمة لامعة حول قاعدة الهدايا
+        const snowRingMat = new THREE.MeshStandardMaterial({
+          color: 0xeaf6ff,
+          emissive: 0x1a335c,
+          emissiveIntensity: 0.28,
+          roughness: 0.78,
+          metalness: 0.05
+        });
+        const snowRing = new THREE.Mesh(new THREE.CylinderGeometry(3.75, 4.15, 0.14, 48), snowRingMat);
+        snowRing.position.y = 0.06;
+        scene.add(snowRing);
+
+        // هالة ذهبية دائرية متموجة تظهر عند البداية حول القاعدة
+        const haloRingGeo = new THREE.RingGeometry(2.55, 2.75, 64);
+        const haloRingMat = new THREE.MeshBasicMaterial({
+          color: 0xffd670,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const haloRing = new THREE.Mesh(haloRingGeo, haloRingMat);
+        haloRing.rotation.x = -Math.PI / 2;
+        haloRing.position.y = 0.09;
+        scene.add(haloRing);
+
+        // انعكاس لوني متوهج أسفل الشجرة
+        const floorGlowColors = [
+          { col: 0xffcb66, size: 11.2, op: 0.42 },
+          { col: 0x35d6ff, size: 8.6, op: 0.22 },
+          { col: 0xff5eb4, size: 6.4, op: 0.18 }
+        ];
+        const floorGlows = floorGlowColors.map((cfg) => {
+          const m = new THREE.MeshBasicMaterial({
+            map: bokehTex,
+            color: cfg.col,
+            transparent: true,
+            opacity: 0,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          });
+          const mesh = new THREE.Mesh(new THREE.PlaneGeometry(cfg.size, cfg.size), m);
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.position.y = 0.14;
+          scene.add(mesh);
+          return { mat: m, targetOp: cfg.op };
+        });
+
+        // ============================================================
+        // 8. الشجرة ثلاثية الأبعاد (الجذع + 15 طبقة أغصان + >10,000 إبرة)
+        // ============================================================
+        const treeHeight = 9.0;
+        const baseRadius = 3.25;
+        const treeGroup = new THREE.Group();
+        scene.add(treeGroup);
+
+        const bark = createBarkTextures();
+        const trunkGeo = new THREE.CylinderGeometry(0.06, 0.39, treeHeight * 0.96, 16, 20, false);
+        trunkGeo.translate(0, treeHeight * 0.48, 0);
+        const tPos = trunkGeo.attributes.position;
+        for (let i = 0; i < tPos.count; i++) {
+          const y = tPos.getY(i);
+          const hNorm = y / treeHeight;
+          tPos.setX(i, tPos.getX(i) + Math.sin(hNorm * Math.PI * 1.5) * 0.05);
+          tPos.setZ(i, tPos.getZ(i) + Math.cos(hNorm * Math.PI * 1.3) * 0.04);
+        }
+        trunkGeo.computeVertexNormals();
+        const trunkMat = new THREE.MeshStandardMaterial({
+          map: bark.map,
+          bumpMap: bark.bumpMap,
+          bumpScale: 0.055,
+          roughness: 0.9,
+          metalness: 0.02
+        });
+        const trunkMesh = new THREE.Mesh(trunkGeo, trunkMat);
+        trunkMesh.scale.y = 0.001;
+        treeGroup.add(trunkMesh);
+
+        // الأغصان المتدلية (15 طبقة حلزونية متداخلة)
+        const branchWoodMat = new THREE.MeshStandardMaterial({
+          color: 0x3b2416,
+          roughness: 0.88,
+          metalness: 0.02
+        });
+
+        const tiers = 15;
+        const branches = [];
+        const needleData = [];
+        const goldenAngle = 2.3999632297;
+        let angleCursor = 0;
+
+        // تدرجات خضراء يانعة وزاهية للإبر
+        const needlePalette = [
+          new THREE.Color(0x0b4a33), // زمردي داكن للعمق
+          new THREE.Color(0x116947), // أخضر زمردي غني
+          new THREE.Color(0x1a8f5d), // أخضر يانع مشرق
+          new THREE.Color(0x1fa37f), // أخضر مائل للفيروزي
+          new THREE.Color(0x47b55b), // أطراف خضراء دافئة
+          new THREE.Color(0x63c770)  // أطراف مضيئة نضرة
+        ];
+
+        for (let tier = 0; tier < tiers; tier++) {
+          const hNorm = tier / (tiers - 1);
+          const yBase = 0.85 + hNorm * (treeHeight - 1.35);
+          const maxLen = Math.pow(1 - hNorm * 0.92, 1.03) * baseRadius;
+          const count = Math.max(5, Math.round(13 - hNorm * 6.5));
+
+          for (let b = 0; b < count; b++) {
+            angleCursor += goldenAngle * 0.48 + (rand() - 0.5) * 0.22;
+            const angle = angleCursor + (b / count) * Math.PI * 2;
+            const len = maxLen * (0.86 + rand() * 0.24);
+            const droop = 0.16 + (1 - hNorm) * 0.44;
+
+            const p0 = new THREE.Vector3(0, yBase, 0);
+            const p1 = new THREE.Vector3(Math.cos(angle) * len * 0.42, yBase - droop * 0.52, Math.sin(angle) * len * 0.42);
+            const p2 = new THREE.Vector3(Math.cos(angle) * len * 0.78, yBase - droop * 0.92, Math.sin(angle) * len * 0.78);
+            const p3 = new THREE.Vector3(Math.cos(angle) * len, yBase - droop * 0.62 + 0.10, Math.sin(angle) * len);
+
+            const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
+            const tubeR = Math.max(0.014, (1 - hNorm) * 0.05);
+            const branchMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 6, tubeR, 5, false), branchWoodMat);
+            branchMesh.scale.set(0.001, 0.001, 0.001);
+            treeGroup.add(branchMesh);
+
+            const delay = hNorm * 0.74 + rand() * 0.10;
+            branches.push({ mesh: branchMesh, hNorm, delay });
+
+            // توزيع كثيف لإبر الصنوبر ثلاثية الأبعاد على كل غصن (المجموع يتجاوز 10,000 إبرة)
+            const needlesOnBranch = Math.max(38, Math.round(52 + (1 - hNorm) * 68));
+            for (let n = 0; n < needlesOnBranch; n++) {
+              const t = 0.12 + Math.pow(rand(), 0.88) * 0.88;
+              const pt = curve.getPoint(t);
+              const tan = curve.getTangent(t);
+
+              const lateral = (rand() - 0.5) * 2.0;
+              const vertical = (rand() - 0.35) * 1.4;
+              const perp = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+
+              const spread = (1 - hNorm * 0.55) * (0.18 + t * 0.28);
+              const pos = pt.clone()
+                .addScaledVector(perp, lateral * spread)
+                .add(new THREE.Vector3(0, vertical * spread * 0.55, 0));
+
+              const dummy = new THREE.Object3D();
+              dummy.position.copy(pos);
+              const dir = tan.clone()
+                .addScaledVector(perp, lateral * 0.75)
+                .add(new THREE.Vector3(0, (rand() - 0.2) * 0.55, 0))
+                .normalize();
+              dummy.lookAt(pos.clone().add(dir));
+              dummy.rotateZ((rand() - 0.5) * 1.2);
+
+              const lenScale = (0.28 + (1 - hNorm) * 0.24) * (0.75 + rand() * 0.55);
+              let colIdx;
+              if (t < 0.32) colIdx = rand() > 0.5 ? 0 : 1;
+              else if (t < 0.68) colIdx = 1 + Math.floor(rand() * 3);
+              else colIdx = 3 + Math.floor(rand() * 3);
+
+              needleData.push({
+                position: dummy.position.clone(),
+                quaternion: dummy.quaternion.clone(),
+                baseScale: lenScale,
+                color: needlePalette[colIdx],
+                delay: delay + t * 0.14
+              });
+            }
+          }
+        }
+
+        // InstancedMesh لإبر الصنوبر ثلاثية الأبعاد (مخروط رفيع ثلاثي الجوانب = سريع ومجسم)
+        const needleGeo = new THREE.ConeGeometry(0.068, 0.92, 3);
+        needleGeo.rotateX(Math.PI / 2);
+        needleGeo.translate(0, 0, 0.44);
+        const needleMat = new THREE.MeshStandardMaterial({
+          roughness: 0.68,
+          metalness: 0.06,
+          envMapIntensity: 0.62
+        });
+        const needleCount = needleData.length;
+        const needleInstanced = new THREE.InstancedMesh(needleGeo, needleMat, needleCount);
+        needleInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        for (let i = 0; i < needleCount; i++) {
+          needleInstanced.setColorAt(i, needleData[i].color);
+        }
+        if (needleInstanced.instanceColor) needleInstanced.instanceColor.needsUpdate = true;
+        treeGroup.add(needleInstanced);
+
+        const _mat = new THREE.Matrix4();
+        const _scaleVec = new THREE.Vector3();
+
+        // ============================================================
+        // 9. شريطا الزينة الحلزونيان (ذهبي مشع + فيروزي/أرجواني مخملي)
+        // ============================================================
+        function buildGarlandCurve(turns, offsetPhase, sagAmp, radiusScale) {
+          const pts = [];
+          const samples = 135;
+          for (let i = 0; i <= samples; i++) {
+            const t = i / samples;
+            const y = 0.78 + t * (treeHeight - 1.32);
+            const r = Math.pow(1 - t * 0.93, 1.03) * baseRadius * radiusScale;
+            const a = t * Math.PI * 2 * turns + offsetPhase;
+            const sag = Math.sin(t * Math.PI * 2 * turns * 3.5) * sagAmp * (1 - t * 0.65);
+            pts.push(new THREE.Vector3(Math.cos(a) * r, y - Math.abs(sag), Math.sin(a) * r));
+          }
+          return new THREE.CatmullRomCurve3(pts);
+        }
+
+        const goldGarlandGeo = new THREE.TubeGeometry(buildGarlandCurve(4.7, 0.0, 0.16, 1.02), 260, 0.042, 7, false);
+        const goldGarlandMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffd264,
+          emissive: 0x553400,
+          emissiveIntensity: 0.35,
+          metalness: 0.95,
+          roughness: 0.18,
+          clearcoat: 0.85,
+          envMapIntensity: 1.6
+        });
+        const goldGarland = new THREE.Mesh(goldGarlandGeo, goldGarlandMat);
+        goldGarlandGeo.setDrawRange(0, 0);
+        treeGroup.add(goldGarland);
+
+        const velvetGarlandGeo = new THREE.TubeGeometry(buildGarlandCurve(4.3, Math.PI, 0.14, 1.04), 250, 0.052, 6, false);
+        const velvetGarlandMat = new THREE.MeshPhysicalMaterial({
+          color: 0x9b3dff,
+          emissive: 0x2c0e52,
+          emissiveIntensity: 0.3,
+          metalness: 0.45,
+          roughness: 0.28,
+          clearcoat: 0.9,
+          clearcoatRoughness: 0.15,
+          envMapIntensity: 1.4
+        });
+        const velvetGarland = new THREE.Mesh(velvetGarlandGeo, velvetGarlandMat);
+        velvetGarlandGeo.setDrawRange(0, 0);
+        treeGroup.add(velvetGarland);
+
+        const goldTotalIndices = goldGarlandGeo.index ? goldGarlandGeo.index.count : goldGarlandGeo.attributes.position.count;
+        const velvetTotalIndices = velvetGarlandGeo.index ? velvetGarlandGeo.index.count : velvetGarlandGeo.attributes.position.count;
+
+        // ============================================================
+        // 10. الزينة الكروية والقطرات والألماسات متعددة الألوان الزاهية
+        // ============================================================
+        const ornamentSpecs = [
+          { base: '#e6223c', acc: '#ffd978', metal: 0.55, rough: 0.12, style: 0 }, // أحمر ياقوتي
+          { base: '#12c2e9', acc: '#e8fbff', metal: 0.65, rough: 0.14, style: 1 }, // فيروزي سماوي
+          { base: '#f7c948', acc: '#fff6cc', metal: 0.94, rough: 0.15, style: 2 }, // ذهبي شمبانيا
+          { base: '#ff3fa4', acc: '#ffe0f0', metal: 0.62, rough: 0.14, style: 0 }, // فوشيا وردي زاهي
+          { base: '#ff7b3b', acc: '#fff0cc', metal: 0.58, rough: 0.16, style: 1 }, // برتقالي مرجاني
+          { base: '#1cd888', acc: '#e6fff2', metal: 0.64, rough: 0.15, style: 2 }, // أخضر زمردي مضيء
+          { base: '#9e4bff', acc: '#f4e6ff', metal: 0.62, rough: 0.14, style: 0 }, // بنفسجي جمشتي
+          { base: '#faf5ec', acc: '#e8c468', metal: 0.25, rough: 0.18, style: 1 }  // أبيض لؤلؤي
+        ];
+        const ornamentMats = ornamentSpecs.map((o) => new THREE.MeshPhysicalMaterial({
+          map: createOrnamentPatternTexture(o.base, o.acc, o.style),
+          metalness: o.metal,
+          roughness: o.rough,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.08,
+          envMapIntensity: 1.7
+        }));
+
+        const baubleGeo = new THREE.SphereGeometry(1, 20, 16);
+        const dropGeo = new THREE.OctahedronGeometry(1, 0);
+        dropGeo.scale(0.75, 1.32, 0.75);
+        const diamondGeo = new THREE.OctahedronGeometry(1, 1);
+        diamondGeo.scale(0.95, 0.95, 0.95);
+        const capGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.26, 10);
+        const capMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffd36e,
+          metalness: 0.96,
+          roughness: 0.16,
+          envMapIntensity: 1.8
+        });
+
+        const ornaments = [];
+        const ornamentCount = 112;
+        for (let i = 0; i < ornamentCount; i++) {
+          const hNorm = 0.07 + Math.pow(rand(), 1.1) * 0.82;
+          const y = 0.85 + hNorm * (treeHeight - 1.35);
+          const rMax = Math.pow(1 - hNorm * 0.92, 1.03) * baseRadius;
+          const a = i * goldenAngle + (rand() - 0.5) * 0.35;
+          const rad = rMax * (0.78 + rand() * 0.25);
+          const size = 0.115 + rand() * 0.105;
+
+          const pivot = new THREE.Group();
+          pivot.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
+
+          const typeRoll = i % 5;
+          const geo = typeRoll === 3 ? dropGeo : typeRoll === 4 ? diamondGeo : baubleGeo;
+          const mesh = new THREE.Mesh(geo, ornamentMats[i % ornamentMats.length]);
+          mesh.scale.setScalar(size);
+          pivot.add(mesh);
+
+          const cap = new THREE.Mesh(capGeo, capMat);
+          cap.scale.setScalar(size);
+          cap.position.y = typeRoll === 3 ? size * 1.24 : size * 0.96;
+          pivot.add(cap);
+
+          pivot.scale.setScalar(0.0001);
+          treeGroup.add(pivot);
+          ornaments.push({ pivot, delay: hNorm * 0.72 + rand() * 0.22, phase: rand() * Math.PI * 2 });
+        }
+
+        // ============================================================
+        // 11. أكثر من 280 مصباح زينة صغير ملون وزاهي (Custom GLSL)
+        // ============================================================
+        const lightCount = 320;
+        const lightPos = new Float32Array(lightCount * 3);
+        const lightCol = new Float32Array(lightCount * 3);
+        const lightDelay = new Float32Array(lightCount);
+        const lightPhase = new Float32Array(lightCount);
+        const lightSize = new Float32Array(lightCount);
+
+        const vividLightColors = [
+          new THREE.Color(0xffe07d), // ذهبي دافئ
+          new THREE.Color(0x3be5ff), // فيروزي
+          new THREE.Color(0xff5cb8), // وردي فوشيا
+          new THREE.Color(0xff8e5c), // مرجاني
+          new THREE.Color(0xb884ff), // بنفسجي لافندر
+          new THREE.Color(0x4dffac), // أخضر زمردي
+          new THREE.Color(0x5eb8ff)  // أزرق سماوي
+        ];
+
+        for (let i = 0; i < lightCount; i++) {
+          const hNorm = 0.04 + Math.pow(rand(), 1.05) * 0.91;
+          const y = 0.72 + hNorm * (treeHeight - 1.15);
+          const rMax = Math.pow(1 - hNorm * 0.93, 1.03) * baseRadius;
+          const isInner = i % 3 === 0;
+          const rad = rMax * (isInner ? 0.36 + rand() * 0.36 : 0.80 + rand() * 0.28);
+          const a = rand() * Math.PI * 2;
+
+          lightPos[i * 3] = Math.cos(a) * rad;
+          lightPos[i * 3 + 1] = y;
+          lightPos[i * 3 + 2] = Math.sin(a) * rad;
+
+          const c = vividLightColors[i % vividLightColors.length];
+          lightCol[i * 3] = c.r;
+          lightCol[i * 3 + 1] = c.g;
+          lightCol[i * 3 + 2] = c.b;
+
+          // إضاءة حلزونية تصاعدية
+          lightDelay[i] = hNorm * 0.88 + rand() * 0.12;
+          lightPhase[i] = rand() * Math.PI * 2;
+          lightSize[i] = (isInner ? 22 : 30) + rand() * 14;
+        }
+
+        const lightsGeo = new THREE.BufferGeometry();
+        lightsGeo.setAttribute('position', new THREE.BufferAttribute(lightPos, 3));
+        lightsGeo.setAttribute('aColor', new THREE.BufferAttribute(lightCol, 3));
+        lightsGeo.setAttribute('aDelay', new THREE.BufferAttribute(lightDelay, 1));
+        lightsGeo.setAttribute('aPhase', new THREE.BufferAttribute(lightPhase, 1));
+        lightsGeo.setAttribute('aSize', new THREE.BufferAttribute(lightSize, 1));
+
+        const lightsMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            uTime: { value: 0 },
+            uProgress: { value: 0 },
+            uPixelRatio: { value: dpr }
+          },
+          vertexShader: `
+            attribute vec3 aColor;
+            attribute float aDelay;
+            attribute float aPhase;
+            attribute float aSize;
+            uniform float uTime;
+            uniform float uProgress;
+            uniform float uPixelRatio;
+            varying vec3 vColor;
+            varying float vAlpha;
+            void main() {
+              float on = smoothstep(aDelay - 0.05, aDelay + 0.08, uProgress);
+              float twinkle = 0.65 + 0.35 * sin(uTime * 2.8 + aPhase);
+              vColor = aColor;
+              vAlpha = on * twinkle;
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              gl_PointSize = aSize * uPixelRatio * (1.0 / max(1.5, -mv.z)) * (0.45 + 0.55 * on);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            varying vec3 vColor;
+            varying float vAlpha;
+            void main() {
+              float d = length(gl_PointCoord - vec2(0.5));
+              if (d > 0.5) discard;
+              float core = smoothstep(0.18, 0.0, d);
+              float halo = pow(smoothstep(0.5, 0.0, d), 2.0);
+              vec3 col = mix(vColor, vec3(1.0), core * 0.85);
+              gl_FragColor = vec4(col, (core + halo * 0.72) * vAlpha);
+            }
+          `
+        });
+        treeGroup.add(new THREE.Points(lightsGeo, lightsMat));
+
+        // ============================================================
+        // 12. مجموعة الهدايا العائلية الملونة (11 صندوقاً بشرائط وعُقد)
+        // ============================================================
+        const giftSpecs = [
+          { x: 1.65, z: 1.42, w: 0.82, h: 0.60, d: 0.82, rot: 0.28, box: '#1947c7', pat: '#9ee8ff', rib: '#ffd45e', t: 0 },
+          { x: -1.55, z: 1.52, w: 0.94, h: 0.50, d: 0.72, rot: -0.38, box: '#d92647', pat: '#ffe6ea', rib: '#ffd45e', t: 1 },
+          { x: 0.28, z: 2.05, w: 0.66, h: 0.72, d: 0.66, rot: 0.14, box: '#12a89d', pat: '#e0fffc', rib: '#ff5eb0', t: 0 },
+          { x: -0.58, z: -1.85, w: 0.86, h: 0.56, d: 0.86, rot: 0.52, box: '#8b2fc9', pat: '#f3d9ff', rib: '#ffd45e', t: 1 },
+          { x: 1.92, z: -0.92, w: 0.72, h: 0.48, d: 0.72, rot: -0.22, box: '#f04f98', pat: '#ffe6f2', rib: '#e0fffc', t: 0 },
+          { x: -2.02, z: -0.45, w: 0.62, h: 0.58, d: 0.62, rot: 0.66, box: '#189e5a', pat: '#e6fff0', rib: '#ffd45e', t: 1 },
+          { x: 2.28, z: 0.42, w: 0.60, h: 0.46, d: 0.60, rot: -0.54, box: '#e8a825', pat: '#fff7d6', rib: '#d92647', t: 0 },
+          { x: -2.28, z: 0.68, w: 0.56, h: 0.44, d: 0.70, rot: 0.40, box: '#f06e3e', pat: '#fff0e6', rib: '#ffd45e', t: 1 },
+          { x: 1.12, z: -1.96, w: 0.74, h: 0.52, d: 0.66, rot: 0.25, box: '#1685e0', pat: '#e0f4ff', rib: '#ff8ec8', t: 0 },
+          { x: -1.32, z: -1.55, w: 0.54, h: 0.64, d: 0.54, rot: -0.18, box: '#e6336e', pat: '#ffe6ef', rib: '#ffe082', t: 1 },
+          { x: 0.92, z: 2.18, w: 0.50, h: 0.38, d: 0.50, rot: 0.48, box: '#2ec97d', pat: '#e8fff3', rib: '#ff5eb0', t: 0 }
+        ];
+        const gifts = [];
+        for (let i = 0; i < giftSpecs.length; i++) {
+          const g = giftSpecs[i];
+          const grp = new THREE.Group();
+          grp.position.set(g.x, 0.13, g.z);
+          grp.rotation.y = g.rot;
+
+          const boxMat = new THREE.MeshStandardMaterial({
+            map: createGiftWrapTexture(g.box, g.pat, g.t),
+            roughness: 0.56,
+            metalness: 0.12
+          });
+          const ribMat = new THREE.MeshPhysicalMaterial({
+            color: g.rib,
+            metalness: 0.78,
+            roughness: 0.20,
+            clearcoat: 0.8,
+            envMapIntensity: 1.5
+          });
+
+          const box = new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, g.d), boxMat);
+          box.position.y = g.h * 0.5;
+          grp.add(box);
+
+          const r1 = new THREE.Mesh(new THREE.BoxGeometry(g.w + 0.024, g.h + 0.024, 0.095), ribMat);
+          r1.position.y = g.h * 0.5;
+          grp.add(r1);
+          const r2 = new THREE.Mesh(new THREE.BoxGeometry(0.095, g.h + 0.024, g.d + 0.024), ribMat);
+          r2.position.y = g.h * 0.5;
+          grp.add(r2);
+
+          const bowGeo = new THREE.TorusGeometry(0.115, 0.03, 8, 16);
+          const b1 = new THREE.Mesh(bowGeo, ribMat);
+          b1.position.set(-0.085, g.h + 0.085, 0);
+          b1.rotation.z = 0.52;
+          grp.add(b1);
+          const b2 = new THREE.Mesh(bowGeo, ribMat);
+          b2.position.set(0.085, g.h + 0.085, 0);
+          b2.rotation.z = -0.52;
+          grp.add(b2);
+
+          grp.scale.setScalar(0.0001);
+          scene.add(grp);
+          gifts.push({ grp, delay: (i / giftSpecs.length) * 0.65 });
+        }
+
+        // ============================================================
+        // 13. النجمة الكريستالية الذهبية المجسمة (ExtrudeGeometry) + الهالة
+        // ============================================================
+        const starShape = new THREE.Shape();
+        const starPoints = 8;
+        const outerR = 0.76, innerR = 0.30;
+        for (let i = 0; i < starPoints * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = (i * Math.PI) / starPoints - Math.PI / 2;
+          const x = Math.cos(a) * r;
+          const y = Math.sin(a) * r;
+          if (i === 0) starShape.moveTo(x, y);
+          else starShape.lineTo(x, y);
+        }
+        starShape.closePath();
+
+        const starGeo = new THREE.ExtrudeGeometry(starShape, {
+          depth: 0.16,
+          bevelEnabled: true,
+          bevelSegments: 3,
+          steps: 1,
+          bevelSize: 0.07,
+          bevelThickness: 0.07
+        });
+        starGeo.center();
+
+        const starGroup = new THREE.Group();
+        starGroup.position.set(0, treeHeight + 0.28, 0);
+        const starMat = new THREE.MeshPhysicalMaterial({
+          color: 0xffe484,
+          emissive: 0xffb830,
+          emissiveIntensity: 1.05,
+          metalness: 0.96,
+          roughness: 0.10,
+          clearcoat: 1.0,
+          envMapIntensity: 2.0
+        });
+        const starMesh = new THREE.Mesh(starGeo, starMat);
+        starGroup.add(starMesh);
+
+        const starHaloMat = new THREE.SpriteMaterial({
+          map: bokehTex,
+          color: 0xffe49c,
+          transparent: true,
+          opacity: 0.95,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const starHalo = new THREE.Sprite(starHaloMat);
+        starHalo.scale.set(4.5, 4.5, 1);
+        starGroup.add(starHalo);
+
+        const starRingHalo = new THREE.Mesh(
+          new THREE.RingGeometry(0.95, 1.03, 48),
+          new THREE.MeshBasicMaterial({
+            color: 0xffe28a,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.55,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+          })
+        );
+        starGroup.add(starRingHalo);
+
+        starGroup.scale.setScalar(0.0001);
+        scene.add(starGroup);
+
+        // ============================================================
+        // 14. شرارات احتفالية ملونة (Sparkles Burst) + ثلج + بريق
+        // ============================================================
+        const burstCount = 160;
+        const burstPos = new Float32Array(burstCount * 3);
+        const burstVel = [];
+        const burstCol = new Float32Array(burstCount * 3);
+        for (let i = 0; i < burstCount; i++) {
+          burstPos[i * 3] = 0;
+          burstPos[i * 3 + 1] = treeHeight + 0.25;
+          burstPos[i * 3 + 2] = 0;
+          const theta = rand() * Math.PI * 2;
+          const phi = Math.acos(2 * rand() - 1);
+          const spd = 1.8 + rand() * 3.8;
+          burstVel.push({
+            x: Math.sin(phi) * Math.cos(theta) * spd,
+            y: Math.cos(phi) * spd * 0.85 + 0.8,
+            z: Math.sin(phi) * Math.sin(theta) * spd
+          });
+          const c = vividLightColors[i % vividLightColors.length];
+          burstCol[i * 3] = c.r;
+          burstCol[i * 3 + 1] = c.g;
+          burstCol[i * 3 + 2] = c.b;
+        }
+        const burstGeo = new THREE.BufferGeometry();
+        burstGeo.setAttribute('position', new THREE.BufferAttribute(burstPos, 3));
+        burstGeo.setAttribute('color', new THREE.BufferAttribute(burstCol, 3));
+        const burstMat = new THREE.PointsMaterial({
+          map: bokehTex,
+          size: 0.34,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        scene.add(new THREE.Points(burstGeo, burstMat));
+
+        // الثلج الناعم
+        const snowCount = 560;
+        const snowPos = new Float32Array(snowCount * 3);
+        const snowSpeed = new Float32Array(snowCount);
+        for (let i = 0; i < snowCount; i++) {
+          snowPos[i * 3] = (rand() - 0.5) * 32;
+          snowPos[i * 3 + 1] = rand() * 19;
+          snowPos[i * 3 + 2] = (rand() - 0.5) * 32;
+          snowSpeed[i] = 0.42 + rand() * 1.05;
+        }
+        const snowGeo = new THREE.BufferGeometry();
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+        const snowMat = new THREE.PointsMaterial({
+          map: bokehTex,
+          color: 0xf4f9ff,
+          size: 0.19,
+          transparent: true,
+          opacity: 0.82,
+          depthWrite: false
+        });
+        scene.add(new THREE.Points(snowGeo, snowMat));
+
+        // بريق ذهبي وفيروزي ووردي صاعد
+        const sparkleCount = 110;
+        const sparklePos = new Float32Array(sparkleCount * 3);
+        const sparkleCol = new Float32Array(sparkleCount * 3);
+        for (let i = 0; i < sparkleCount; i++) {
+          const a = rand() * Math.PI * 2;
+          const r = 1.6 + rand() * 5.8;
+          sparklePos[i * 3] = Math.cos(a) * r;
+          sparklePos[i * 3 + 1] = rand() * 11;
+          sparklePos[i * 3 + 2] = Math.sin(a) * r;
+          const c = i % 3 === 0 ? vividLightColors[0] : i % 3 === 1 ? vividLightColors[1] : vividLightColors[2];
+          sparkleCol[i * 3] = c.r;
+          sparkleCol[i * 3 + 1] = c.g;
+          sparkleCol[i * 3 + 2] = c.b;
+        }
+        const sparkleGeo = new THREE.BufferGeometry();
+        sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sparklePos, 3));
+        sparkleGeo.setAttribute('color', new THREE.BufferAttribute(sparkleCol, 3));
+        const sparkleMat = new THREE.PointsMaterial({
+          map: bokehTex,
+          size: 0.22,
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.72,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        scene.add(new THREE.Points(sparkleGeo, sparkleMat));
+
+        // ============================================================
+        // 15. تحكم مداري مدمج وسلس (سحب + عجلة فأرة + قرص إصبعين)
+        // ============================================================
+        let isDragging = false;
+        let userAngle = 0;
+        let userPitch = 0.08;
+        let velAngle = 0;
+        let velPitch = 0;
+        let lastX = 0;
+        let lastY = 0;
+        let lastInteractTime = -10;
+        let userZoomOffset = 0;
+        let pinchStartDist = 0;
+
+        function getBaseCameraDist() {
+          const aspect = window.innerWidth / window.innerHeight;
+          return aspect < 0.75 ? 21.8 : aspect < 1.15 ? 18.2 : 15.6;
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+          isDragging = true;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          lastInteractTime = performance.now() / 1000;
+        });
+        window.addEventListener('pointermove', (e) => {
+          if (!isDragging) return;
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          lastX = e.clientX;
+          lastY = e.clientY;
+          velAngle = -dx * 0.0046;
+          velPitch = dy * 0.003;
+          userAngle += velAngle;
+          userPitch = Math.max(-0.14, Math.min(0.46, userPitch + velPitch));
+          lastInteractTime = performance.now() / 1000;
+        });
+        window.addEventListener('pointerup', () => { isDragging = false; });
+        window.addEventListener('pointercancel', () => { isDragging = false; });
+
+        canvas.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          userZoomOffset = Math.max(-5.5, Math.min(7.5, userZoomOffset + e.deltaY * 0.009));
+          lastInteractTime = performance.now() / 1000;
+        }, { passive: false });
+
+        canvas.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 2) {
+            isDragging = false;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            pinchStartDist = Math.hypot(dx, dy);
+          }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            const delta = pinchStartDist - dist;
+            pinchStartDist = dist;
+            userZoomOffset = Math.max(-5.5, Math.min(7.5, userZoomOffset + delta * 0.032));
+            lastInteractTime = performance.now() / 1000;
+          }
+        }, { passive: true });
+
+        window.addEventListener('resize', () => {
+          camera.aspect = window.innerWidth / window.innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          lightsMat.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 2);
+        });
+
+        // ============================================================
+        // 16. حلقة التحريك الرئيسية — تسلسل سينمائي تلقائي بسرعة x1
+        // ============================================================
+        const greetingEl = document.getElementById('greeting');
+        const startTime = performance.now();
+        let lastFrame = startTime;
+
+        function animate(now) {
+          requestAnimationFrame(animate);
+          const dt = Math.min(0.05, (now - lastFrame) / 1000);
+          lastFrame = now;
+          const elapsed = (now - startTime) / 1000;
+
+          // 0–3ث: إضاءة الخلفية الملكية + هالة القاعدة + ارتفاع الجذع
+          const introFade = smooth(0.0, 2.8, elapsed);
+          skyMat.uniforms.uFade.value = 0.28 + introFade * 0.72;
+          bgBokehMat.opacity = introFade * 0.56;
+
+          const haloOp = smooth(0.2, 1.8, elapsed) * (1 - smooth(3.4, 6.2, elapsed));
+          haloRingMat.opacity = haloOp * 0.85;
+          const haloScale = 0.85 + Math.sin(elapsed * 2.2) * 0.14 + introFade * 0.25;
+          haloRing.scale.set(haloScale, haloScale, 1);
+
+          const trunkP = easeOutCubic(smooth(0.3, 3.0, elapsed));
+          trunkMesh.scale.set(1, Math.max(0.001, trunkP), 1);
+
+          // 3–10ث: نمو الأغصان وتفتّح أكثر من 10,000 إبرة صنوبر زمردية
+          const foliageP = smooth(2.8, 10.0, elapsed);
+          if (elapsed <= 11.2) {
+            for (let i = 0; i < branches.length; i++) {
+              const b = branches[i];
+              const bp = easeOutCubic(smooth(b.delay * 0.85, b.delay * 0.85 + 0.25, foliageP));
+              const s = Math.max(0.001, bp);
+              b.mesh.scale.set(s, s, s);
+            }
+            for (let i = 0; i < needleCount; i++) {
+              const n = needleData[i];
+              const np = easeOutCubic(smooth(n.delay * 0.85, n.delay * 0.85 + 0.22, foliageP));
+              const s = n.baseScale * np;
+              _scaleVec.set(s, s, s);
+              _mat.compose(n.position, n.quaternion, _scaleVec);
+              needleInstanced.setMatrixAt(i, _mat);
+            }
+            needleInstanced.instanceMatrix.needsUpdate = true;
+          }
+
+          // 10–14ث: التفاف الشريطين الحلزونيين + تعليق الزينة الكروية بارتداد ناعم
+          goldGarlandGeo.setDrawRange(0, Math.floor(goldTotalIndices * smooth(9.8, 12.8, elapsed)));
+          velvetGarlandGeo.setDrawRange(0, Math.floor(velvetTotalIndices * smooth(10.2, 13.2, elapsed)));
+
+          const ornP = smooth(10.6, 14.2, elapsed);
+          for (let i = 0; i < ornaments.length; i++) {
+            const o = ornaments[i];
+            const op = smooth(o.delay * 0.72, o.delay * 0.72 + 0.28, ornP);
+            o.pivot.scale.setScalar(Math.max(0.0001, easeOutElasticSoft(op)));
+            o.pivot.rotation.z = Math.sin(elapsed * 1.35 + o.phase) * 0.032;
+          }
+
+          // 14–18ث: إضاءة تدريجية حلزونية لـ 320 مصباح زينة زاهي
+          const lightWave = smooth(13.8, 18.0, elapsed);
+          lightsMat.uniforms.uTime.value = elapsed;
+          lightsMat.uniforms.uProgress.value = lightWave;
+          for (let i = 0; i < treePointLights.length; i++) {
+            const tp = treePointLights[i];
+            const on = smooth(tp.hNorm - 0.14, tp.hNorm + 0.12, lightWave);
+            tp.light.intensity = on * tp.baseIntensity * (0.9 + 0.1 * Math.sin(elapsed * 2.4 + i));
+          }
+          for (let i = 0; i < floorGlows.length; i++) {
+            floorGlows[i].mat.opacity = lightWave * floorGlows[i].targetOp;
+          }
+
+          // 18–21ث: ظهور صناديق الهدايا العائلية الملونة
+          const giftP = smooth(17.8, 21.0, elapsed);
+          for (let i = 0; i < gifts.length; i++) {
+            const g = gifts[i];
+            const gp = smooth(g.delay, g.delay + 0.35, giftP);
+            g.grp.scale.setScalar(Math.max(0.0001, easeOutBack(gp)));
+          }
+
+          // 21–24ث: النجمة الذهبية الكريستالية + شرارات احتفالية ملونة + ظهور النص
+          const starP = easeOutBack(smooth(20.8, 23.2, elapsed));
+          starGroup.scale.setScalar(Math.max(0.0001, starP));
+          starMesh.rotation.y = elapsed * 0.42;
+          const pulse = 1.0 + Math.sin(elapsed * 2.8) * 0.09;
+          starHalo.scale.set(4.5 * pulse, 4.5 * pulse, 1);
+          starRingHalo.rotation.z = -elapsed * 0.35;
+          starLight.intensity = smooth(20.8, 23.0, elapsed) * 3.1 * pulse;
+
+          // شرارات احتفالية ملونة ناعمة حول النجمة والشجرة
+          const burstT = elapsed - 21.8;
+          if (burstT > 0 && burstT < 4.8) {
+            const bf = burstT / 4.8;
+            burstMat.opacity = Math.sin(bf * Math.PI) * 0.95;
+            const bp = burstGeo.attributes.position.array;
+            for (let i = 0; i < burstCount; i++) {
+              const v = burstVel[i];
+              bp[i * 3] = v.x * burstT * (1 - bf * 0.38);
+              bp[i * 3 + 1] = treeHeight + 0.25 + v.y * burstT - 0.55 * burstT * burstT;
+              bp[i * 3 + 2] = v.z * burstT * (1 - bf * 0.38);
+            }
+            burstGeo.attributes.position.needsUpdate = true;
+          } else {
+            burstMat.opacity = 0;
+          }
+
+          if (elapsed >= 22.8 && !greetingEl.classList.contains('visible')) {
+            greetingEl.classList.add('visible');
+          }
+
+          // الثلج والبريق الصاعد المستمر
+          const sp = snowGeo.attributes.position.array;
+          for (let i = 0; i < snowCount; i++) {
+            sp[i * 3 + 1] -= snowSpeed[i] * dt;
+            sp[i * 3] += Math.sin(elapsed * 0.65 + i) * 0.16 * dt;
+            if (sp[i * 3 + 1] < 0) {
+              sp[i * 3 + 1] = 19;
+              sp[i * 3] = (rand() - 0.5) * 32;
+              sp[i * 3 + 2] = (rand() - 0.5) * 32;
+            }
+          }
+          snowGeo.attributes.position.needsUpdate = true;
+
+          const dp = sparkleGeo.attributes.position.array;
+          for (let i = 0; i < sparkleCount; i++) {
+            dp[i * 3 + 1] += 0.32 * dt;
+            dp[i * 3] += Math.sin(elapsed * 1.1 + i) * 0.08 * dt;
+            if (dp[i * 3 + 1] > 11) dp[i * 3 + 1] = 0.2;
+          }
+          sparkleGeo.attributes.position.needsUpdate = true;
+
+          // دوران سينمائي ناعم ومخمد للكاميرا
+          if (!isDragging) {
+            userAngle += velAngle;
+            velAngle *= 0.92;
+            velPitch *= 0.92;
+            if (now / 1000 - lastInteractTime > 2.6) {
+              userAngle += dt * 0.105;
+            }
+          }
+
+          const baseDist = getBaseCameraDist();
+          const introPull = smooth(0.0, 12.0, elapsed);
+          const camDist = Math.max(7.2, baseDist * (0.80 + 0.20 * introPull) + userZoomOffset);
+          const camAngle = userAngle + Math.sin(elapsed * 0.16) * 0.06;
+          const camY = Math.max(1.2, 2.9 + userPitch * 6.8 + introPull * 1.45);
+
+          camera.position.set(
+            Math.sin(camAngle) * camDist,
+            camY,
+            Math.cos(camAngle) * camDist
+          );
+          camera.lookAt(0, 4.1, 0);
+
+          renderer.render(scene, camera);
+        }
+
+        requestAnimationFrame(animate);
+      } catch (err) {
+        console.error(err);
+      }
+    });
+  </script>
+</body>
+</html>
